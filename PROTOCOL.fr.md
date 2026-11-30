@@ -2,7 +2,7 @@
 
 > JSON based protocol for a responsive UI
 
-**Statut :** spécification normative · **Note de l’éditeur :** dérivée du protocole v1 de TuxedoSSH for Android.
+**Statut :** spécification normative · **Version :** TuxedoUI protocol version 1.
 
 Les mots-clés **DOIT**, **NE DOIT PAS**, **DEVRAIT** et **PEUT** sont à interpréter conformément à la RFC 2119.
 
@@ -12,11 +12,12 @@ Les mots-clés **DOIT**, **NE DOIT PAS**, **DEVRAIT** et **PEUT** sont à interp
 
 ## 0. Portée et vocabulaire
 
-TuxedoUI protocol décrit comment un **serveur** envoie un *document* à un **moteur Tuxedo**, comment ce moteur transforme le document en écran responsive, et comment les interactions de l’utilisateur sont renvoyées au serveur.
+TuxedoUI protocol décrit comment un **requêteur** (un client, un processus côté serveur ou une application) envoie un *document* à un **moteur Tuxedo**, comment ce moteur transforme le document en écran responsive, et comment les messages résultants sont renvoyés au requêteur.
 
 | Terme | Signification |
 |---|---|
-| **Moteur Tuxedo** | L’exécutable côté client. Il analyse, valide, met en page, affiche et distribue les événements. |
+| **Requêteur** | La partie qui envoie les documents et reçoit les messages du moteur. Il PEUT s’agir d’un client, d’un processus côté serveur ou de toute application. |
+| **Moteur Tuxedo** | L’exécutable qui analyse, valide, met en page, affiche et distribue les événements. |
 | **Document / écran** | Un objet JSON décrivant un écran. Une session peut contenir plusieurs écrans. |
 | **Élément (widget)** | Un composant visuel (`text`, `button`, `input`, `grid`, …). Les conteneurs ont des enfants. |
 | **Gestionnaire (handler)** | Un texte interprété par un hôte de langage lors d’un événement. |
@@ -24,37 +25,39 @@ TuxedoUI protocol décrit comment un **serveur** envoie un *document* à un **mo
 | **Viewport** | La zone disponible, exprimée en pixels indépendants de la densité (dp) ou en pixels CSS. |
 | **Point de rupture (breakpoint)** | Une plage nommée du viewport : `xs`, `sm`, `md`, `lg`, `xl`. |
 
-Le protocole est indépendant du transport. Son transport principal reste une session SSH, mais les mêmes documents peuvent être chargés depuis des fichiers ou diffusés sur n’importe quel canal d’octets fiable.
+Le protocole est indépendant du transport. Les documents et les réponses PEUVENT circuler via des sessions SSH, des fichiers, des tubes, des flux HTTP/WebSocket, des canaux en mémoire ou tout autre canal fiable qui préserve le cadrage choisi. Le protocole n’impose pas de transport particulier.
 
 ---
 
 ## 1. Transport et encadrement
 
-### 1.1 Blocs OSC (compatible SSH)
+### 1.1 Cadrage d’un flux de terminal (optionnel)
 
-Le serveur écrit des blocs dans la sortie normale de la session. Le moteur les retire du flux ; tout le reste demeure du texte de terminal ordinaire (couleurs ANSI comprises).
+Lorsque le canal aller est un flux d’octets de terminal, un requêteur PEUT encoder un document dans un bloc OSC. OSC (Operating System Command) est une séquence de contrôle de terminal générale ; le code `7770` est un identifiant propre à cette application choisi pour cette liaison optionnelle, et non un format propre à un produit. Les autres transports PEUVENT transporter directement l’objet document, et les implémentations PEUVENT définir d’autres liaisons à condition de conserver les formats de document et de réponse définis dans la présente spécification.
+
+Le moteur retire ces blocs du flux ; tout le reste demeure du texte de terminal ordinaire (couleurs ANSI comprises).
 
 ```text
 ESC ] 7770 ; <payload> BEL          ESC = 0x1B, BEL = 0x07
 ESC ] 7770 ; <payload> ESC \        le terminateur « ST » est aussi accepté
 ```
 
-- `<payload>` DOIT être un objet JSON UTF-8. Il NE DOIT PAS contenir de `BEL` ni d’`ESC` bruts : en JSON ces caractères s’écrivent `\u0007` et `\u001b`. Les retours à la ligne internes DOIVENT être écrits `\n`.
+- `<payload>` DOIT être un objet UTF-8 encodé en JSON strict, ou en JSON5/HJSON lorsque cela est explicitement activé ou négocié pour ce canal. Il NE DOIT PAS contenir de `BEL` ni d’`ESC` bruts : en JSON ces caractères s’écrivent `\u0007` et `\u001b`. Les retours à la ligne internes DOIVENT être écrits `\n`.
 - Un bloc de plus de **1 MiB** est ignoré et signalé par un diagnostic.
 - Le flux peut être coupé n’importe où entre deux lectures : le moteur DOIT recoler les morceaux.
-- Un terminal ordinaire ignore la séquence OSC : un script qui émet des blocs reste utilisable dans un shell classique.
-- Un JSON invalide n’est jamais perdu en silence : le moteur affiche une carte de diagnostic avec la cause et le début du texte fautif.
+- Un terminal ordinaire ignore la séquence OSC : un requêteur qui émet des blocs reste utilisable dans un shell classique.
+- Une donnée de document invalide n’est jamais perdue en silence : le moteur affiche un diagnostic avec la cause et le début du texte fautif.
 
 ### 1.2 Mode fichier
 
-Un document PEUT être enregistré dans un fichier `.tuxedo.json` ou `.tuxedo.json5`. Le fichier contient directement l’objet document, sans enveloppe OSC. Au chargement, le moteur se comporte comme si un bloc `replace` était arrivé et distribue un événement `mount`.
+Un document PEUT être enregistré dans un fichier `.tuxedo.json`, `.tuxedo.json5` ou `.tuxedo.hjson`. Le fichier contient directement l’objet document, sans enveloppe OSC. Au chargement, le moteur se comporte comme si un bloc `replace` était arrivé et distribue un événement `mount`.
 
-### 1.3 JSON et JSON5
+### 1.3 Formats de données
 
-- **Le JSON strict est la valeur par défaut.** Le JSON5 n’est accepté que s’il est explicitement activé pour la connexion ou globalement.
-- Le JSON5 autorise les commentaires, les virgules finales, les clés non citées, les guillemets simples, les nombres hexadécimaux / signés / commençant par un point, `Infinity`, `NaN` et les échappements étendus. Les échappements ES6 `\u{...}` ne sont pas acceptés.
-- Les commentaires et les chaînes NE DOIVENT PAS contenir de `BEL` ni d’`ESC` bruts : ces octets terminent le bloc avant analyse.
-- Le moteur **n’émet jamais de JSON5**. Les réponses sont toujours un objet JSON strict par ligne.
+- **Le JSON strict est le format de données de base et la valeur par défaut.** Le JSON5 et le HJSON PEUVENT être acceptés lorsqu’ils sont explicitement activés pour le canal, le fichier ou l’implémentation.
+- Le JSON5 autorise les commentaires, les virgules finales, les clés non citées, les guillemets simples, les nombres hexadécimaux / signés / commençant par un point, `Infinity`, `NaN` et les échappements étendus. Les échappements ES6 `\u{...}` ne sont pas acceptés. Le HJSON autorise les commentaires, les clés non citées, les virgules optionnelles et des guillemets assouplis. Une implémentation DOIT documenter le dialecte activé.
+- Dans le cadrage d’un flux de terminal, les commentaires et les chaînes NE DOIVENT PAS contenir de `BEL` ni d’`ESC` bruts : ces octets terminent le bloc avant analyse.
+- Le moteur **n’émet jamais de JSON5 ni de HJSON**. Les réponses sont toujours un objet JSON strict par ligne, quel que soit le dialecte d’entrée.
 
 ---
 
@@ -359,9 +362,11 @@ Valeurs de retour d’un gestionnaire :
 
 ### 5.4 Registre des langages
 
-| Identifiant | Statut | Hôte recommandé |
+Le protocole est programming language agnostic. Le registre ci-dessous est indicatif : une implémentation PEUT prendre en charge n’importe quel sous-ensemble de ce registre, ou d’autres langages, à condition de les annoncer dans `hello`.
+
+| Identifiant | Statut | Hôte suggéré |
 |---|---|---|
-| `js` | **référence** | Sous-ensemble ECMAScript 2020 (QuickJS / GraalJS / Rhino) |
+| `js` | optionnel | Sous-ensemble ECMAScript 2020 (QuickJS / GraalJS / Rhino) |
 | `groovy` | optionnel | Groovy 4 avec un `Binding` restreint |
 | `beanshell` | optionnel | BeanShell 2.x |
 | `python` | optionnel | Python 3.11+ avec builtins restreints |
@@ -387,8 +392,8 @@ Règles :
 
 Un moteur conforme traite chaque bloc dans cet ordre :
 
-1. **Encadrer** — extraire la charge OSC ou charger le fichier ; appliquer la limite de 1 MiB.
-2. **Analyser** — JSON strict, ou JSON5 si activé.
+1. **Encadrer** — extraire le document de la liaison de transport choisie (bloc OSC de terminal, fichier, message de flux, …) ; appliquer la limite de 1 MiB lorsque la liaison en définit une.
+2. **Analyser** — JSON strict, ou JSON5/HJSON si activé.
 3. **Valider** — contrôler la forme de l’objet ; ignorer les champs inconnus ; conserver les diagnostics.
 4. **Normaliser** — résoudre les points de rupture, les défauts et les alias (`secret` → `kind: password`).
 5. **Fusionner** — appliquer `mode`, `reset` et la fusion de l’état.
@@ -402,17 +407,17 @@ Les niveaux de conformité sont définis dans [`README.fr.md`](README.fr.md). Le
 
 ---
 
-## 7. Messages du moteur vers le serveur
+## 7. Messages du moteur vers le requêteur
 
-Chaque message est **un objet JSON strict terminé par `\n`**, écrit sur l’entrée standard de la session. Le serveur le lit comme une ligne tapée au clavier.
+Chaque message est **un objet JSON strict terminé par `\n`** sur le canal de retour. Lorsque le canal aller est une session de terminal, le moteur écrit la réponse sur l’entrée standard, où elle est lue comme une ligne tapée au clavier.
 
 ### `hello`
 
 ```json
-{"event":"hello","app":"TuxedoSSH","protocol":1,"spec":"tuxedo-ui/1","engine":"tuxedo-ui-kotlin/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
+{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
 ```
 
-Permet de détecter le moteur et de négocier les langages de scripts. Émettez `{"v":1,"ping":true}` puis attendez `hello` quelques secondes ; sans réponse, retombez sur une interface texte.
+Les valeurs de l’exemple sont fournies à titre indicatif. Ce message permet de détecter le moteur et de négocier les langages de scripts. Émettez `{"v":1,"ping":true}` puis attendez `hello` quelques secondes ; sans réponse, retombez sur une interface texte.
 
 ### `click`, `change`, `custom`
 
@@ -424,7 +429,7 @@ Permet de détecter le moteur et de négocier les langages de scripts. Émettez 
 {"event":"custom","screen":"form","widget":"*","name":"audit","data":{"widget":"save"},"values":{}}
 ```
 
-`button` est conservé pour la compatibilité avec TuxedoSSH v1 ; les autres événements ciblés utilisent `widget`. Un moteur PEUT inclure les deux champs lorsque la cible possède un `id`. `values` contient la valeur courante de chaque `input` (chaîne), `select` (valeur de l’option) et `checkbox` (booléen) ayant un `id` sur l’écran de l’événement.
+`button` est conservé comme alias de l’élément ciblé pour les événements `click` ; les autres événements ciblés utilisent `widget`. Un moteur PEUT inclure les deux champs lorsque la cible possède un `id`. `values` contient la valeur courante de chaque `input` (chaîne), `select` (valeur de l’option) et `checkbox` (booléen) ayant un `id` sur l’écran de l’événement.
 
 ### `exit`
 
@@ -432,42 +437,26 @@ Permet de détecter le moteur et de négocier les langages de scripts. Émettez 
 
 ---
 
-## 8. Compatibilité avec TuxedoSSH v1
+## 8. Bonnes pratiques côté requêteur
 
-TuxedoUI protocol v1 conserve délibérément le format de fil de TuxedoSSH for Android v1 :
-
-- même code OSC `7770` et les deux terminateurs ;
-- mêmes champs d’écran (`v`, `id`, `title`, `icon`, `mode`, `reset`, `widgets`, `ping`, `exit`) ;
-- mêmes éléments de base (`text`, `divider`, `table`, `kv`, `button`, `input`, `select`, `checkbox`, `progress`) ;
-- mêmes sémantiques `hello` et `click`, y compris `values` ;
-- mêmes formes et limites d’icônes.
-
-Tout le reste (`spec`, `layout`, `theme`, `state`, `on`, `scripts`, `meta`, conteneurs, mode `update`, nouveaux événements) est additif. Les anciens clients ignorent les champs inconnus ; les nouveaux moteurs acceptent les listes d’éléments plates. Les serveurs qui doivent fonctionner sur les deux DEVRAIENT garder les éléments essentiels au premier niveau et ne pas dépendre des conteneurs ou des gestionnaires pour un comportement critique.
+1. Détectez le moteur avec `ping`/`hello` plutôt que de supposer sa présence.
+2. Utilisez des `id` stables et mettez à jour une carte par sujet plutôt que d’en créer de nouvelles.
+3. Ne mettez jamais de secret dans un bloc : les blocs peuvent être visibles dans les journaux ou les mémoires tampons du terminal.
+4. Gardez les gestionnaires courts, déterministes et sans effet de bord par défaut.
+5. Traitez les scripts comme du code non fiable : ne demandez que les autorisations réellement nécessaires.
+6. Gardez des icônes de quelques kilo-octets ; lorsque le cadrage d’un flux de terminal est utilisé, un bloc entier doit rester sous 1 MiB.
 
 ---
 
-## 9. Bonnes pratiques côté serveur
+## 9. Exemples et validation
 
-1. Désactivez l’écho (`stty -echo`) pendant un dialogue, sinon les réponses JSON polluent l’onglet Brut ; rétablissez-le en sortant.
-2. Détectez le moteur avec `ping`/`hello` plutôt que de supposer sa présence.
-3. Ignorez les lignes non JSON à la lecture : l’utilisateur peut aussi taper dans l’onglet Brut.
-4. Utilisez des `id` stables et mettez à jour une carte par sujet plutôt que d’en créer de nouvelles.
-5. Ne mettez jamais de secret dans un bloc : les blocs sont visibles dans l’onglet Brut.
-6. Gardez les gestionnaires courts, déterministes et sans effet de bord par défaut. Préférez `js` pour qu’un maximum de moteurs puissent les exécuter.
-7. Traitez les scripts comme du code non fiable : ne demandez que les autorisations réellement nécessaires.
-8. Gardez des icônes de quelques kilo-octets ; un bloc entier doit rester sous 1 MiB.
-
----
-
-## 10. Exemples et validation
-
-- [`examples/dashboard.json`](examples/dashboard.json) — grille responsive + gestionnaires JS/Python (JSON strict).
-- [`examples/dashboard.json5`](examples/dashboard.json5) — le même document avec commentaires et syntaxe JSON5.
+- [`examples/dashboard.json`](examples/dashboard.json) — grille responsive + gestionnaires JS/Python (JSON strict), fourni à titre indicatif.
+- [`examples/dashboard.json5`](examples/dashboard.json5) — le même document avec commentaires et syntaxe JSON5 optionnelle.
 - [`examples/form.json`](examples/form.json) — valeurs de formulaire, gestionnaire `change` et clic côté serveur.
 - [`schema/tuxedo-ui-v1.schema.json`](schema/tuxedo-ui-v1.schema.json) — schéma de validation.
 
-Le dépôt TuxedoSSH source contient `tools/coverage.py`, qui vérifie qu’une démo émet tous les cas v1 ; les moteurs DEVRAIENT fournir un harnais de conformité équivalent pour les niveaux qu’ils revendiquent.
+Chaque implémentation DOIT fournir un harnais de conformité pour chacun des niveaux de conformité qu’elle revendique.
 
-## 11. Licence
+## 10. Licence
 
 TuxedoUI protocol v1 est publié sous licence MIT. Le logo est Copyright © Denis LALANNE.

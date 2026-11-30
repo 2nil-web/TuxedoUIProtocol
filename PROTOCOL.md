@@ -2,7 +2,7 @@
 
 > JSON based protocol for a responsive UI
 
-**Status:** normative specification · **Editor's note:** derived from the TuxedoSSH for Android protocol v1.
+**Status:** normative specification · **Version:** TuxedoUI protocol version 1.
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, **MAY** are to be interpreted as described in RFC 2119.
 
@@ -12,11 +12,12 @@ The key words **MUST**, **MUST NOT**, **SHOULD**, **MAY** are to be interpreted 
 
 ## 0. Scope and vocabulary
 
-TuxedoUI protocol describes how a **server** sends a *document* to a **Tuxedo engine**, how that engine turns the document into a responsive screen, and how user interactions are sent back to the server.
+TuxedoUI protocol describes how a **requester** (a client, server-side process or application) sends a *document* to a **Tuxedo engine**, how that engine turns the document into a responsive screen, and how the resulting messages are returned to the requester.
 
 | Term | Meaning |
 |---|---|
-| **Tuxedo engine** | The client-side runtime. It parses, validates, lays out, renders and dispatches events. |
+| **Requester** | The party that sends documents and receives engine messages. It MAY be a client, a server-side process or any application. |
+| **Tuxedo engine** | The runtime that parses, validates, lays out, renders and dispatches events. |
 | **Document / screen** | One JSON object describing a screen. A session may contain several screens. |
 | **Widget** | A visual element (`text`, `button`, `input`, `grid`, …). Containers hold children. |
 | **Handler** | Text interpreted by a language host when an event occurs. |
@@ -24,37 +25,39 @@ TuxedoUI protocol describes how a **server** sends a *document* to a **Tuxedo en
 | **Viewport** | The available area, expressed in device-independent pixels (dp) or CSS pixels. |
 | **Breakpoint** | A named viewport range: `xs`, `sm`, `md`, `lg`, `xl`. |
 
-The protocol is transport-agnostic. Its primary transport remains an SSH session, but the same documents may be loaded from files or streamed over any reliable byte channel.
+The protocol is transport-agnostic. Documents and replies MAY be carried over SSH sessions, files, pipes, HTTP/WebSocket streams, in-memory channels or any other reliable channel that preserves the chosen framing. The protocol does not mandate a particular transport.
 
 ---
 
 ## 1. Transport and framing
 
-### 1.1 OSC blocks (SSH-compatible)
+### 1.1 Terminal-stream framing (optional)
 
-The server writes blocks to the session's normal output. The engine removes them from the stream; everything else remains ordinary terminal text (ANSI colours included).
+When the forward channel is a terminal byte stream, a requester MAY encode a document in an OSC block. OSC (Operating System Command) is a general terminal control sequence; code `7770` is an application-specific identifier chosen for this optional binding, not a product-specific format. Other transports MAY carry the document object directly, and implementations MAY define other bindings provided that the document and reply formats in this specification are preserved.
+
+The engine removes these blocks from the stream; everything else remains ordinary terminal text (ANSI colours included).
 
 ```text
 ESC ] 7770 ; <payload> BEL          ESC = 0x1B, BEL = 0x07
 ESC ] 7770 ; <payload> ESC \        the ST terminator is also accepted
 ```
 
-- `<payload>` MUST be a UTF-8 JSON object. It MUST NOT contain raw `BEL` or `ESC`; in JSON these are written `\u0007` and `\u001b`. Internal line breaks MUST be written `\n`.
+- `<payload>` MUST be a UTF-8 object encoded in strict JSON, or in JSON5/HJSON when explicitly enabled or negotiated for that channel. It MUST NOT contain raw `BEL` or `ESC`; in JSON these are written `\u0007` and `\u001b`. Internal line breaks MUST be written `\n`.
 - A block larger than **1 MiB** is ignored and reported as a diagnostic.
 - A stream may be split anywhere between two reads; the engine MUST reassemble fragments.
-- An ordinary terminal ignores the OSC sequence, so a script that emits blocks stays usable in a classic shell.
-- Invalid JSON is never silently dropped: the engine shows a diagnostic card containing the reason and the beginning of the faulty text.
+- An ordinary terminal ignores the OSC sequence, so a requester that emits blocks stays usable in a classic shell.
+- Invalid document data is never silently dropped: the engine shows a diagnostic containing the reason and the beginning of the faulty text.
 
 ### 1.2 File mode
 
-A document MAY be stored in a `.tuxedo.json` or `.tuxedo.json5` file. The file contains the document object directly, with no OSC wrapper. When loaded, the engine behaves as if a `replace` block had arrived and dispatches a `mount` event.
+A document MAY be stored in a `.tuxedo.json`, `.tuxedo.json5` or `.tuxedo.hjson` file. The file contains the document object directly, with no OSC wrapper. When loaded, the engine behaves as if a `replace` block had arrived and dispatches a `mount` event.
 
-### 1.3 JSON and JSON5
+### 1.3 Data formats
 
-- **Strict JSON is the default.** JSON5 is accepted only when explicitly enabled for the connection or globally.
-- JSON5 allows comments, trailing commas, unquoted identifiers, single quotes, hexadecimal / signed / leading-dot numbers, `Infinity`, `NaN` and extended escapes. ES6 `\u{...}` escapes are not accepted.
-- Comments and strings MUST NOT contain raw `BEL` or `ESC`: those bytes terminate the block before parsing.
-- The engine **never emits JSON5**. Replies are always one strict JSON object per line.
+- **Strict JSON is the base data format and the default.** JSON5 and HJSON MAY be accepted when explicitly enabled for the channel, file or implementation.
+- JSON5 allows comments, trailing commas, unquoted identifiers, single quotes, hexadecimal / signed / leading-dot numbers, `Infinity`, `NaN` and extended escapes. ES6 `\u{...}` escapes are not accepted. HJSON allows comments, unquoted keys, optional commas and relaxed quoting. An implementation MUST document which dialect is enabled.
+- In terminal-stream framing, comments and strings MUST NOT contain raw `BEL` or `ESC`: those bytes terminate the block before parsing.
+- The engine **never emits JSON5 or HJSON**. Replies are always one strict JSON object per line, regardless of the input dialect.
 
 ---
 
@@ -359,9 +362,11 @@ Handler return values:
 
 ### 5.4 Language registry
 
-| Id | Status | Recommended host |
+The protocol is programming language agnostic. The registry below is illustrative: an implementation MAY support any subset of it, or other languages, provided it advertises them in `hello`.
+
+| Id | Status | Suggested host |
 |---|---|---|
-| `js` | **reference** | ECMAScript 2020 subset (QuickJS / GraalJS / Rhino) |
+| `js` | optional | ECMAScript 2020 subset (QuickJS / GraalJS / Rhino) |
 | `groovy` | optional | Groovy 4 with a restricted `Binding` |
 | `beanshell` | optional | BeanShell 2.x |
 | `python` | optional | Python 3.11+ restricted builtins |
@@ -387,8 +392,8 @@ Rules:
 
 A conforming engine processes each block in this order:
 
-1. **Frame** — extract the OSC payload or load the file; enforce the 1 MiB limit.
-2. **Parse** — strict JSON, or JSON5 when enabled.
+1. **Frame** — extract the document from the selected transport binding (terminal OSC block, file, stream message, …); enforce the 1 MiB limit where the binding defines one.
+2. **Parse** — strict JSON, or JSON5/HJSON when enabled.
 3. **Validate** — check object shape; ignore unknown fields; keep diagnostics.
 4. **Normalize** — resolve breakpoints, defaults, aliases (`secret` → `kind: password`).
 5. **Merge** — apply `mode`, `reset` and state merging.
@@ -402,17 +407,17 @@ Conformance levels are defined in [`README.md`](README.md). Levels are cumulativ
 
 ---
 
-## 7. Messages from the engine to the server
+## 7. Messages from the engine to the requester
 
-Each message is **one strict JSON object terminated by `\n`**, written to the session's standard input. The server reads it like a line typed at the keyboard.
+Each message is **one strict JSON object terminated by `\n`** on the reply channel. When the forward channel is a terminal session, the engine writes the reply to standard input, where it is read like a line typed at the keyboard.
 
 ### `hello`
 
 ```json
-{"event":"hello","app":"TuxedoSSH","protocol":1,"spec":"tuxedo-ui/1","engine":"tuxedo-ui-kotlin/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
+{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
 ```
 
-Used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":true}` and wait a few seconds for `hello`; without a reply, fall back to a text interface.
+The example values are illustrative. This message is used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":true}` and wait a few seconds for `hello`; without a reply, fall back to a text interface.
 
 ### `click`, `change`, `custom`
 
@@ -424,7 +429,7 @@ Used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":tr
 {"event":"custom","screen":"form","widget":"*","name":"audit","data":{"widget":"save"},"values":{}}
 ```
 
-`button` is retained for compatibility with TuxedoSSH v1; other target events use `widget`. An engine MAY include both fields when the target has an id. `values` contains the current value of every `input` (string), `select` (option value) and `checkbox` (boolean) with an `id` on the event's screen.
+`button` is retained as an alias for the target widget on `click` events; other targeted events use `widget`. An engine MAY include both fields when the target has an id. `values` contains the current value of every `input` (string), `select` (option value) and `checkbox` (boolean) with an `id` on the event's screen.
 
 ### `exit`
 
@@ -432,42 +437,26 @@ Used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":tr
 
 ---
 
-## 8. Compatibility with TuxedoSSH v1
+## 8. Requester-side best practices
 
-TuxedoUI protocol v1 deliberately preserves the wire format of TuxedoSSH for Android v1:
-
-- same OSC code `7770` and both terminators;
-- same screen fields (`v`, `id`, `title`, `icon`, `mode`, `reset`, `widgets`, `ping`, `exit`);
-- same core widgets (`text`, `divider`, `table`, `kv`, `button`, `input`, `select`, `checkbox`, `progress`);
-- same `hello` and `click` semantics, including `values`;
-- same icon forms and limits.
-
-Everything else (`spec`, `layout`, `theme`, `state`, `on`, `scripts`, `meta`, containers, `update` mode, new events) is additive. Old clients ignore unknown fields; new engines accept flat widget lists. Servers that need to run on both SHOULD keep critical widgets at the top level and avoid relying on containers or handlers for essential behaviour.
+1. Detect the engine with `ping`/`hello` instead of assuming it is present.
+2. Use stable `id`s and update one card per subject instead of creating new ones.
+3. Never put secrets in a block: blocks may be visible in logs or terminal buffers.
+4. Keep handlers short, deterministic and side-effect-free by default.
+5. Treat scripts as untrusted code: request only the permissions you actually need.
+6. Keep icons a few kilobytes; where terminal framing is used, the whole block must stay below 1 MiB.
 
 ---
 
-## 9. Server-side best practices
+## 9. Examples and validation
 
-1. Disable echo (`stty -echo`) during a dialog so JSON replies do not pollute the Raw tab; restore it on exit.
-2. Detect the engine with `ping`/`hello` instead of assuming it is present.
-3. Ignore non-JSON lines when reading input: the user may also type in the Raw tab.
-4. Use stable `id`s and update one card per subject instead of creating new ones.
-5. Never put secrets in a block: blocks are visible in the Raw tab.
-6. Keep handlers short, deterministic and side-effect-free by default. Prefer `js` so that most engines can run them.
-7. Treat scripts as untrusted code: request only the permissions you actually need.
-8. Keep icons a few kilobytes; the whole block must stay below 1 MiB.
-
----
-
-## 10. Examples and validation
-
-- [`examples/dashboard.json`](examples/dashboard.json) — responsive grid + JS/Python handlers (strict JSON).
-- [`examples/dashboard.json5`](examples/dashboard.json5) — same document with comments and JSON5 syntax.
+- [`examples/dashboard.json`](examples/dashboard.json) — responsive grid + JS/Python handlers (strict JSON), provided for illustration only.
+- [`examples/dashboard.json5`](examples/dashboard.json5) — same document with comments and optional JSON5 syntax.
 - [`examples/form.json`](examples/form.json) — form values, `change` handlers and server-side click.
 - [`schema/tuxedo-ui-v1.schema.json`](schema/tuxedo-ui-v1.schema.json) — validation schema.
 
-`tools/coverage.py` in the source TuxedoSSH repository checks that a demo emits every v1 case; engines SHOULD provide an equivalent conformance harness for the levels they claim.
+Every implementation MUST provide a conformance harness for each conformance level it claims.
 
-## 11. Licence
+## 10. Licence
 
 TuxedoUI protocol v1 is released under the MIT licence. The logo is Copyright © Denis LALANNE.

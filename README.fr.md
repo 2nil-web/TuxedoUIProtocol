@@ -8,15 +8,15 @@
 
 [English](README.md) · **Français** · [Español](README.es.md)
 
-> Un petit protocole, indépendant du transport, qui permet à un serveur de décrire des **écrans responsive** en JSON/JSON5 et d’y associer des **scripts pilotés par les événements** dans le langage de son choix.
+> Un petit protocole, indépendant du transport, dans lequel un client (requêteur) envoie des descriptions d’**écrans responsive** à un moteur et reçoit des messages en retour.
 
-Ce dépôt spécifie **TuxedoUI protocol version 1** (`"spec": "tuxedo-ui/1"`, `"v": 1`). C’est un protocole de présentation dérivé du protocole version 1 de [TuxedoSSH for Android](https://github.com/2nil-web/TuxedoSSH-for-Android). Il conserve l’encadrement OSC d’origine, le vocabulaire des éléments, la poignée de main `ping`/`hello` et les réponses en lignes JSON, et ajoute trois choses :
+**Programming language agnostic.** Le protocole définit le format du document et le contrat du moteur ; il n’impose aucun langage de script. Une implémentation PEUT prendre en charge un ou plusieurs hôtes de langage, par exemple JavaScript, Python, Groovy, BeanShell ou Bash.
+
+Ce dépôt spécifie **TuxedoUI protocol version 1** (`"spec": "tuxedo-ui/1"`, `"v": 1`). Le format de données de base est le **JSON** ; les implémentations PEUVENT également accepter **JSON5** ou **HJSON** lorsque cela est explicitement activé ou négocié. Un moteur conforme analyse le document, le valide, calcule une mise en page responsive, lie l’état, affiche l’écran et distribue les événements.
 
 1. un **moteur Tuxedo** : analyser → valider → mettre en page → lier → afficher → distribuer les événements ;
 2. un modèle **responsive** déclaratif (points de rupture, grilles, occupation de colonnes, ordre, visibilité conditionnelle) ;
-3. des **gestionnaires** (`on`) et des **scripts** réutilisables exécutés par des hôtes de langage interchangeables (JavaScript, Groovy, BeanShell, Python, Bash, …).
-
-Le langage de référence des gestionnaires est **JavaScript**. Les autres langues sont des capacités optionnelles annoncées par le moteur dans sa réponse `hello`.
+3. des **gestionnaires** (`on`) et des **scripts** réutilisables exécutés par des hôtes de langage fournis par les implémentations.
 
 ## Documents
 
@@ -29,12 +29,14 @@ Le langage de référence des gestionnaires est **JavaScript**. Les autres langu
 ## Contenu du dépôt
 
 - [`PROTOCOL.fr.md`](PROTOCOL.fr.md) — spécification normative en français (version 1).
-- [`examples/`](examples/) — documents exécutables en JSON strict et en JSON5.
+- [`examples/`](examples/) — documents fournis à titre indicatif en JSON strict et en JSON5 optionnel ; les implémentations PEUVENT aussi prendre en charge HJSON.
 - [`schema/tuxedo-ui-v1.schema.json`](schema/tuxedo-ui-v1.schema.json) — schéma JSON (2020-12) de validation.
 - [`assets/SmartTux.svg`](assets/SmartTux.svg) — logo vectoriel ; source PNG : [`SmartTux.png`](assets/SmartTux.png).
 - [`assets/README.md`](assets/README.md) — note sur le logo et sa licence.
 
 ## Bonjour, TuxedoUI protocol
+
+> Les exemples de ce dépôt sont fournis à titre indicatif. Ils n’imposent aucun langage de programmation et n’obligent pas les implémentations à prendre en charge les mêmes hôtes de langage.
 
 ```json
 {
@@ -72,13 +74,13 @@ Le même document avec les commodités du JSON5 se trouve dans [`examples/dashbo
 
 | Niveau | Nom | Ce que le moteur DOIT implémenter |
 |---|---|---|
-| **A** | Statique | Encadrement OSC, JSON strict, éléments de base, `ping`/`hello`, valeurs `click`, `exit`. |
+| **A** | Statique | Cadrage du document, JSON strict, éléments de base, `ping`/`hello`, valeurs `click`, `exit`. |
 | **B** | Responsive | Conteneurs de mise en page, points de rupture, `span`, ordre, interpolation d’état, mode `update`. |
-| **C** | Scripté | `on`, `scripts`, API de contexte, au moins un hôte de langage (JavaScript recommandé). |
+| **C** | Scripté | `on`, `scripts`, API de contexte, au moins un hôte de langage. |
 | **D** | Fichier | Documents `.tuxedo.json` / `.tuxedo.json5`, `mount`/`unmount`, diagnostics. |
 
-Le niveau A est compatible au niveau du fil avec TuxedoSSH for Android v2.x. Les niveaux B à D sont additifs : les anciens clients ignorent les champs inconnus.
+Les niveaux B à D sont additifs : les moteurs conformes ignorent les champs inconnus.
 
 ## Licence
 
-TuxedoUI protocol est dérivé du protocole écrit pour [TuxedoSSH for Android](https://github.com/2nil-web/TuxedoSSH-for-Android) et est publié sous licence MIT. Le logo (`assets/SmartTux.png` et `assets/SmartTux.svg`) est Copyright © Denis LALANNE. Consultez [`assets/README.md`](assets/README.md) pour les détails.
+TuxedoUI protocol est publié sous licence MIT. Le logo (`assets/SmartTux.png` et `assets/SmartTux.svg`) est Copyright © Denis LALANNE. Consultez [`assets/README.md`](assets/README.md) pour les détails.

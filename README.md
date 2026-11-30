@@ -8,15 +8,15 @@
 
 **English** · [Français](README.fr.md) · [Español](README.es.md)
 
-> A small, transport-agnostic protocol that lets a server describe **responsive screens** as JSON/JSON5 and attach **event-driven scripts** written in the language of your choice.
+> A small, transport-agnostic protocol in which a requester sends **responsive screen** descriptions to an engine and receives messages back over a return channel.
 
-This repository specifies **TuxedoUI protocol version 1** (`"spec": "tuxedo-ui/1"`, `"v": 1`). It is a presentation protocol derived from the [TuxedoSSH for Android](https://github.com/2nil-web/TuxedoSSH-for-Android) protocol version 1. It keeps the original OSC framing, widget vocabulary, `ping`/`hello` handshake and JSON-line replies, and adds three things:
+**Programming language agnostic.** The protocol defines the document format and the engine contract; it does not mandate a scripting language. An implementation MAY support one or more language hosts, for example JavaScript, Python, Groovy, BeanShell or Bash.
+
+This repository specifies **TuxedoUI protocol version 1** (`"spec": "tuxedo-ui/1"`, `"v": 1`). The base data format is **JSON**; implementations MAY additionally accept **JSON5** or **HJSON** when this is explicitly enabled or negotiated. A conforming engine parses the document, validates it, computes a responsive layout, binds state, renders the screen and dispatches events.
 
 1. a **Tuxedo engine** contract: parse → validate → layout → bind → render → dispatch;
 2. a declarative **responsive layout** model (breakpoints, grids, spans, ordering, conditional visibility);
-3. embedded **handlers** (`on`) and reusable **scripts** executed by pluggable language hosts (JavaScript, Groovy, BeanShell, Python, Bash, …).
-
-The reference language for handlers is **JavaScript**. Other languages are optional capabilities advertised by the engine in its `hello` reply.
+3. embedded **handlers** (`on`) and reusable **scripts** executed by language hosts provided by particular implementations.
 
 ## Documents
 
@@ -29,12 +29,14 @@ The reference language for handlers is **JavaScript**. Other languages are optio
 ## Repository contents
 
 - [`PROTOCOL.md`](PROTOCOL.md) — normative English specification (version 1).
-- [`examples/`](examples/) — runnable documents in strict JSON and JSON5.
+- [`examples/`](examples/) — illustrative documents in strict JSON and optional JSON5; implementations MAY also support HJSON.
 - [`schema/tuxedo-ui-v1.schema.json`](schema/tuxedo-ui-v1.schema.json) — JSON Schema (2020-12) for validation.
 - [`assets/SmartTux.svg`](assets/SmartTux.svg) — vector logo; PNG source: [`SmartTux.png`](assets/SmartTux.png).
 - [`assets/README.md`](assets/README.md) — logo and licensing note.
 
 ## Hello, TuxedoUI protocol
+
+> The examples in this repository are provided for illustration only. They do not prescribe a programming language and do not require every implementation to support the same language hosts.
 
 ```json
 {
@@ -72,13 +74,13 @@ The same document written with JSON5 conveniences is available in [`examples/das
 
 | Level | Name | What an engine MUST implement |
 |---|---|---|
-| **A** | Static | OSC framing, strict JSON, core widgets, `ping`/`hello`, `click` values, `exit`. |
+| **A** | Static | Document framing, strict JSON, core widgets, `ping`/`hello`, `click` values, `exit`. |
 | **B** | Responsive | Layout containers, breakpoints, spans, ordering, state interpolation, `update` mode. |
-| **C** | Scripted | `on`, `scripts`, context API, at least one language host (JavaScript recommended). |
+| **C** | Scripted | `on`, `scripts`, context API, at least one language host. |
 | **D** | File mode | `.tuxedo.json` / `.tuxedo.json5` documents, `mount`/`unmount`, diagnostics. |
 
-Level A is wire-compatible with TuxedoSSH for Android v2.x. Levels B–D are additive: unknown fields are ignored by older clients.
+Levels B–D are additive: conforming engines ignore unknown fields.
 
 ## Licence
 
-TuxedoUI protocol is derived from the protocol written for [TuxedoSSH for Android](https://github.com/2nil-web/TuxedoSSH-for-Android) and is released under the MIT licence. The logo (`assets/SmartTux.png` and `assets/SmartTux.svg`) is Copyright © Denis LALANNE. See [`assets/README.md`](assets/README.md) for details.
+TuxedoUI protocol is released under the MIT licence. The logo (`assets/SmartTux.png` and `assets/SmartTux.svg`) is Copyright © Denis LALANNE. See [`assets/README.md`](assets/README.md) for details.

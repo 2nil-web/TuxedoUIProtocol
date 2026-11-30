@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/tuxedoui/tuxedo-ui-v1.schema.json",
   "title": "TuxedoUI protocol v1",
-  "description": "Schema for TuxedoUI protocol documents. Additional properties are allowed for forward compatibility.",
+  "description": "Schema for TuxedoUI protocol version 1 documents. The protocol is programming language agnostic; additional properties are allowed for forward compatibility.",
   "type": "object",
   "additionalProperties": true,
   "properties": {
@@ -64,7 +64,7 @@
       "additionalProperties": true,
       "properties": {
         "match": { "type": "string", "default": "*" },
-        "lang": { "enum": ["js", "groovy", "beanshell", "python", "bash"], "default": "js" },
+        "lang": { "type": "string", "default": "js" },
         "code": { "type": "string" },
         "call": { "type": "string" },
         "timeout": { "type": "integer", "minimum": 1 },
