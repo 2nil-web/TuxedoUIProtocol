@@ -31,9 +31,11 @@ El protocolo es independiente del transporte. Los documentos y las respuestas PU
 
 ## 1. Transporte y encuadre
 
+Los transportes y encuadres descritos en esta sección se proporcionan solo a modo ilustrativo y no son exhaustivos. Un implementador PUEDE especificar otro transporte u otro encuadre, siempre que documente su funcionamiento y conserve los formatos de documento y respuesta que declare.
+
 ### 1.1 Encuadre de un flujo de terminal (opcional)
 
-Cuando el canal de ida es un flujo de bytes de terminal, un solicitante PUEDE codificar un documento en un bloque OSC. OSC (Operating System Command) es una secuencia de control de terminal general; el código `7770` es un identificador específico de esta aplicación elegido para este enlace opcional, no un formato propio de un producto. Otros transportes PUEDEN transportar directamente el objeto documento, y las implementaciones PUEDEN definir otros enlaces siempre que conserven los formatos de documento y respuesta definidos en esta especificación.
+Cuando el canal de ida es un flujo de bytes de terminal, un solicitante PUEDE codificar un documento en un bloque OSC. OSC (Operating System Command) es una secuencia de control de terminal general; el código `7770` es un identificador específico de esta aplicación elegido para este enlace opcional, no un formato propio de un producto. Otros transportes PUEDEN transportar directamente el objeto documento, y las implementaciones PUEDEN definir otros enlaces siempre que conserven los formatos de documento y respuesta que declaren.
 
 El motor elimina estos bloques del flujo; todo lo demás sigue siendo texto de terminal ordinario (incluidos los colores ANSI).
 
@@ -54,10 +56,10 @@ Un documento PUEDE guardarse en un archivo `.tuxedo.json`, `.tuxedo.json5` o `.t
 
 ### 1.3 Formatos de datos
 
-- **El JSON estricto es el formato de datos base y el valor predeterminado.** JSON5 y HJSON PUEDEN aceptarse cuando estén explícitamente habilitados para el canal, el archivo o la implementación.
+- **El JSON estricto es el formato de datos base y el valor predeterminado, tanto para documentos como para respuestas.** JSON5 y HJSON PUEDEN aceptarse como entrada cuando estén explícitamente habilitados para el canal, el archivo o la implementación.
 - JSON5 permite comentarios, comas finales, claves sin comillas, comillas simples, números hexadecimales / con signo / con punto inicial, `Infinity`, `NaN` y escapes extendidos. No se aceptan escapes ES6 `\u{...}`. HJSON permite comentarios, claves sin comillas, comas opcionales y comillas flexibles. Una implementación DEBE documentar el dialecto habilitado.
 - En el encuadre de un flujo de terminal, los comentarios y las cadenas NO DEBEN contener `BEL` ni `ESC` sin escapar: esos bytes terminan el bloque antes del análisis.
-- El motor **nunca emite JSON5 ni HJSON**. Las respuestas siempre son un objeto JSON estricto por línea, independientemente del dialecto de entrada.
+- Una implementación PUEDE elegir otro formato de respuesta, por ejemplo JSON5, HJSON o un formato definido por la implementación. En ese caso DEBE anunciarlo explícitamente en su respuesta `hello` mediante el campo `replyFormat`, y DEBE implementarlo de forma coherente para el idioma, el transporte y el encuadre que utilice. El formato anunciado se aplica a todos los mensajes de respuesta de esa implementación; si no se declara ningún formato, se aplica JSON estricto.
 
 ---
 
@@ -401,7 +403,7 @@ Un motor conforme procesa cada bloque en este orden:
 7. **Enlazar** — conectar widgets con el estado y los valores.
 8. **Renderizar** — producir el árbol de vista nativo de la plataforma.
 9. **Despachar** — ejecutar los manejadores de `mount` y los eventos posteriores.
-10. **Informar** — enviar los mensajes de resultado al servidor como líneas JSON estrictas.
+10. **Informar** — enviar los mensajes de resultado al solicitante en el formato de respuesta declarado en `hello` (JSON estricto por defecto).
 
 Los niveles de conformidad se definen en [`README.es.md`](README.es.md). Los niveles son acumulativos: un motor que declara el nivel C DEBE cumplir también A y B.
 
@@ -409,15 +411,15 @@ Los niveles de conformidad se definen en [`README.es.md`](README.es.md). Los niv
 
 ## 7. Mensajes del motor al solicitante
 
-Cada mensaje es **un objeto JSON estricto terminado en `\n`** en el canal de respuesta. Cuando el canal de ida es una sesión de terminal, el motor escribe la respuesta en la entrada estándar, donde se lee como una línea tecleada en el teclado.
+Cada mensaje es **un objeto terminado en `\n`** en el canal de respuesta. El JSON estricto es el formato predeterminado; cuando se anuncia otro formato en `hello` mediante el campo `replyFormat`, todos los mensajes de respuesta DEBEN usar ese formato declarado. Cuando el canal de ida es una sesión de terminal, el motor escribe la respuesta en la entrada estándar, donde se lee como una línea tecleada en el teclado.
 
 ### `hello`
 
 ```json
-{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
+{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","replyFormat":"json","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
 ```
 
-Los valores del ejemplo se proporcionan solo a modo ilustrativo. Este mensaje sirve para detectar el motor y negociar los idiomas de scripts. Emite `{"v":1,"ping":true}` y espera `hello` unos segundos; sin respuesta, recurre a una interfaz de texto.
+Los valores del ejemplo se proporcionan solo a modo ilustrativo. Este mensaje sirve para detectar el motor, negociar los idiomas de scripts y declarar el formato de las respuestas. Emite `{"v":1,"ping":true}` y espera `hello` unos segundos; sin respuesta, recurre a una interfaz de texto.
 
 ### `click`, `change`, `custom`
 

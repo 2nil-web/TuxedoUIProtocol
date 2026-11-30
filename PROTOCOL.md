@@ -31,9 +31,11 @@ The protocol is transport-agnostic. Documents and replies MAY be carried over SS
 
 ## 1. Transport and framing
 
+The transports and framings described in this section are indicative and not exhaustive. An implementer MAY specify another transport or framing, provided its operation is documented and the document and reply formats it declares are preserved.
+
 ### 1.1 Terminal-stream framing (optional)
 
-When the forward channel is a terminal byte stream, a requester MAY encode a document in an OSC block. OSC (Operating System Command) is a general terminal control sequence; code `7770` is an application-specific identifier chosen for this optional binding, not a product-specific format. Other transports MAY carry the document object directly, and implementations MAY define other bindings provided that the document and reply formats in this specification are preserved.
+When the forward channel is a terminal byte stream, a requester MAY encode a document in an OSC block. OSC (Operating System Command) is a general terminal control sequence; code `7770` is an application-specific identifier chosen for this optional binding, not a product-specific format. Other transports MAY carry the document object directly, and implementations MAY define other bindings provided that the document and reply formats they declare are preserved.
 
 The engine removes these blocks from the stream; everything else remains ordinary terminal text (ANSI colours included).
 
@@ -54,10 +56,10 @@ A document MAY be stored in a `.tuxedo.json`, `.tuxedo.json5` or `.tuxedo.hjson`
 
 ### 1.3 Data formats
 
-- **Strict JSON is the base data format and the default.** JSON5 and HJSON MAY be accepted when explicitly enabled for the channel, file or implementation.
+- **Strict JSON is the base data format and the default, for both documents and replies.** JSON5 and HJSON MAY be accepted as input when explicitly enabled for the channel, file or implementation.
 - JSON5 allows comments, trailing commas, unquoted identifiers, single quotes, hexadecimal / signed / leading-dot numbers, `Infinity`, `NaN` and extended escapes. ES6 `\u{...}` escapes are not accepted. HJSON allows comments, unquoted keys, optional commas and relaxed quoting. An implementation MUST document which dialect is enabled.
 - In terminal-stream framing, comments and strings MUST NOT contain raw `BEL` or `ESC`: those bytes terminate the block before parsing.
-- The engine **never emits JSON5 or HJSON**. Replies are always one strict JSON object per line, regardless of the input dialect.
+- An implementation MAY choose a different reply format, for example JSON5, HJSON or an implementation-defined format. It MUST then announce it explicitly in its `hello` reply using the `replyFormat` field, and MUST implement it consistently for the language, transport and framing it uses. The announced format applies to all reply messages from that implementation; if no format is declared, strict JSON applies.
 
 ---
 
@@ -401,7 +403,7 @@ A conforming engine processes each block in this order:
 7. **Bind** — connect widgets to state and values.
 8. **Render** — emit the platform-native view tree.
 9. **Dispatch** — run handlers for `mount` and later events.
-10. **Report** — send result messages to the server as strict JSON lines.
+10. **Report** — send result messages to the requester in the reply format declared in `hello` (strict JSON by default).
 
 Conformance levels are defined in [`README.md`](README.md). Levels are cumulative: an engine claiming level C MUST also satisfy A and B.
 
@@ -409,15 +411,15 @@ Conformance levels are defined in [`README.md`](README.md). Levels are cumulativ
 
 ## 7. Messages from the engine to the requester
 
-Each message is **one strict JSON object terminated by `\n`** on the reply channel. When the forward channel is a terminal session, the engine writes the reply to standard input, where it is read like a line typed at the keyboard.
+Each message is **one object terminated by `\n`** on the reply channel. Strict JSON is the default; when another format is announced in `hello` via the `replyFormat` field, all reply messages MUST use that declared format. When the forward channel is a terminal session, the engine writes the reply to standard input, where it is read like a line typed at the keyboard.
 
 ### `hello`
 
 ```json
-{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
+{"event":"hello","app":"example-requester","protocol":1,"spec":"tuxedo-ui/1","engine":"example-engine/1.0","replyFormat":"json","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
 ```
 
-The example values are illustrative. This message is used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":true}` and wait a few seconds for `hello`; without a reply, fall back to a text interface.
+The example values are illustrative. This message is used to detect the engine, negotiate script languages and declare the reply format. Emit `{"v":1,"ping":true}` and wait a few seconds for `hello`; without a reply, fall back to a text interface.
 
 ### `click`, `change`, `custom`
 
