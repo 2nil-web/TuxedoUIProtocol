@@ -1,0 +1,473 @@
+# TuxedoUI protocol — version 1
+
+> JSON based protocol for a responsive UI
+
+**Status:** normative specification · **Editor's note:** derived from the TuxedoSSH for Android protocol v1.
+
+The key words **MUST**, **MUST NOT**, **SHOULD**, **MAY** are to be interpreted as described in RFC 2119.
+
+[English](PROTOCOL.md) · [Français](PROTOCOL.fr.md) · [Español](PROTOCOL.es.md)
+
+---
+
+## 0. Scope and vocabulary
+
+TuxedoUI protocol describes how a **server** sends a *document* to a **Tuxedo engine**, how that engine turns the document into a responsive screen, and how user interactions are sent back to the server.
+
+| Term | Meaning |
+|---|---|
+| **Tuxedo engine** | The client-side runtime. It parses, validates, lays out, renders and dispatches events. |
+| **Document / screen** | One JSON object describing a screen. A session may contain several screens. |
+| **Widget** | A visual element (`text`, `button`, `input`, `grid`, …). Containers hold children. |
+| **Handler** | Text interpreted by a language host when an event occurs. |
+| **Event** | A user or lifecycle occurrence (`click`, `change`, `mount`, `resize`, …). |
+| **Viewport** | The available area, expressed in device-independent pixels (dp) or CSS pixels. |
+| **Breakpoint** | A named viewport range: `xs`, `sm`, `md`, `lg`, `xl`. |
+
+The protocol is transport-agnostic. Its primary transport remains an SSH session, but the same documents may be loaded from files or streamed over any reliable byte channel.
+
+---
+
+## 1. Transport and framing
+
+### 1.1 OSC blocks (SSH-compatible)
+
+The server writes blocks to the session's normal output. The engine removes them from the stream; everything else remains ordinary terminal text (ANSI colours included).
+
+```text
+ESC ] 7770 ; <payload> BEL          ESC = 0x1B, BEL = 0x07
+ESC ] 7770 ; <payload> ESC \        the ST terminator is also accepted
+```
+
+- `<payload>` MUST be a UTF-8 JSON object. It MUST NOT contain raw `BEL` or `ESC`; in JSON these are written `\u0007` and `\u001b`. Internal line breaks MUST be written `\n`.
+- A block larger than **1 MiB** is ignored and reported as a diagnostic.
+- A stream may be split anywhere between two reads; the engine MUST reassemble fragments.
+- An ordinary terminal ignores the OSC sequence, so a script that emits blocks stays usable in a classic shell.
+- Invalid JSON is never silently dropped: the engine shows a diagnostic card containing the reason and the beginning of the faulty text.
+
+### 1.2 File mode
+
+A document MAY be stored in a `.tuxedo.json` or `.tuxedo.json5` file. The file contains the document object directly, with no OSC wrapper. When loaded, the engine behaves as if a `replace` block had arrived and dispatches a `mount` event.
+
+### 1.3 JSON and JSON5
+
+- **Strict JSON is the default.** JSON5 is accepted only when explicitly enabled for the connection or globally.
+- JSON5 allows comments, trailing commas, unquoted identifiers, single quotes, hexadecimal / signed / leading-dot numbers, `Infinity`, `NaN` and extended escapes. ES6 `\u{...}` escapes are not accepted.
+- Comments and strings MUST NOT contain raw `BEL` or `ESC`: those bytes terminate the block before parsing.
+- The engine **never emits JSON5**. Replies are always one strict JSON object per line.
+
+---
+
+## 2. The document
+
+```json
+{
+  "v": 1,
+  "spec": "tuxedo-ui/1",
+  "id": "dashboard",
+  "title": "Dashboard",
+  "mode": "replace",
+  "reset": false,
+  "layout": { "type": "grid", "columns": { "xs": 1, "md": 2 }, "gap": "md" },
+  "theme": { "accent": "#2b7a45", "radius": "md" },
+  "state": { "count": 0 },
+  "widgets": [],
+  "on": {},
+  "scripts": {}
+}
+```
+
+### 2.1 Top-level fields
+
+| Field | Default | Role |
+|---|---|---|
+| `v` | `1` | Protocol version (informational in v1). |
+| `spec` | `"tuxedo-ui/1"` | Optional explicit specification identifier. |
+| `id` | `"main"` | Screen identifier. Reusing an `id` updates that screen. |
+| `title` | — | Card title. **Omitted: keep the current title.** `null`: remove it. |
+| `icon` | — | Card icon (PNG/SVG data URI or raw SVG). Omitted: keep; `null`: remove. |
+| `mode` | `"replace"` | `replace`, `append`, `clear`, `update` (see §2.3). |
+| `reset` | `false` | `true`: forget values previously entered in this screen. |
+| `layout` | implicit flow | Responsive layout description (§3). |
+| `theme` | platform default | Design tokens: `accent`, `radius`, `spacing`, `density`. |
+| `state` | `{}` | Initial session state; merged, not replaced, on updates. |
+| `widgets` | — | Ordered list of widgets (§4). A block without `widgets` creates no screen. |
+| `on` | `{}` | Event handlers attached to the screen (§5). |
+| `scripts` | `{}` | Reusable script sources keyed by language (§5.4). |
+| `ping` | `false` | `true`: the engine replies with `hello` (§7). |
+| `exit` | — | `"session"`/`true` closes the session; `"app"` also closes the host. |
+| `meta` | — | Application-defined metadata, ignored by the engine. |
+
+### 2.2 Update semantics
+
+- Screens appear in order of first appearance. Creating a new screen scrolls to it; updating an existing one does not. A block without `widgets` creates no screen; to change a title without content, send `{"id":"x","title":null,"mode":"append","widgets":[]}`.
+- Entered values are preserved across updates of the same screen while widget `id`s remain stable. `mode: "clear"` or `reset: true` clears them.
+- `mode: "replace"` replaces the widget list. `append` adds at the end. `clear` removes the screen. `update` patches existing widgets **by id** without changing their order; unknown ids are appended.
+- A widget object used directly as the document root is accepted as a one-widget screen. In that case the document's `id` is the screen id, so widgets that need their own `id` SHOULD be placed inside `widgets`.
+- Unknown widgets are rendered as “(unknown widget: …)” and unknown fields are ignored. This allows forward-compatible additions.
+
+### 2.3 Icons
+
+The `icon` field of a screen or button is one of:
+
+| Form | Example |
+|---|---|
+| Base64 PNG | `data:image/png;base64,iVBORw0KGgo…` |
+| Base64 SVG | `data:image/svg+xml;base64,PHN2ZyB4bWxucz0i…` |
+| Raw SVG | `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">…</svg>` |
+
+Icons are drawn in a square (20 dp on a button, 32 dp on a title or dialog), preserving aspect ratio. An SVG needs a `viewBox` or `width`/`height`. Maximum icon size is 200,000 characters; PNGs above 4 megapixels are rejected. Invalid icons are ignored, not reported as errors. SVG scripts and external resources MUST NOT be executed or loaded.
+
+---
+
+## 3. Responsive layout
+
+Layout is declarative: the server describes intent, the engine chooses the concrete arrangement for the current viewport.
+
+### 3.1 Breakpoints
+
+| Name | Minimum width | Typical target |
+|---|---|---|
+| `xs` | 0 dp | phone, portrait |
+| `sm` | 480 dp | phone, landscape / small tablet |
+| `md` | 768 dp | tablet |
+| `lg` | 1024 dp | small desktop |
+| `xl` | 1280 dp | desktop / TV |
+
+Any numeric or per-breakpoint value in `layout` MAY be given as a map, for example `"columns": { "xs": 1, "md": 2, "lg": 3 }`.
+
+### 3.2 `layout` object
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | `flow`, `stack`, `row`, `grid`, `tabs` | Root arrangement. Default `flow`. |
+| `columns` | number or breakpoint map | Number of grid columns. Default `1`. |
+| `gap` | `xs`, `sm`, `md`, `lg` or number | Space between children. Default `sm`. |
+| `align` | `start`, `center`, `end`, `stretch` | Cross-axis alignment. |
+| `density` | `compact`, `normal`, `comfortable` | Padding/typography scale. |
+| `scroll` | `none`, `vertical`, `horizontal`, `auto` | Overflow behaviour. |
+
+### 3.3 Common widget layout fields
+
+| Field | Meaning |
+|---|---|
+| `span` | Number of columns occupied, or a breakpoint map (`{ "md": 2 }`). |
+| `order` | Reordering index, or a breakpoint map. Lower values come first. |
+| `show` | Minimum breakpoint at which the widget is visible (`"md"` means md and above). |
+| `hide` | Maximum breakpoint at which the widget is visible. |
+| `grow` | `true` lets the widget absorb remaining space in a row. |
+| `class` | Space-separated styling tokens; unknown tokens are ignored. |
+
+### 3.4 Containers
+
+Containers are widgets with a `children` array. They may be nested.
+
+| Type | Behaviour |
+|---|---|
+| `row` | Places children horizontally; wraps to a new line when needed. |
+| `column` | Places children vertically. |
+| `grid` | Places children in `columns` tracks; honours `span`. |
+| `tabs` | Shows one child at a time; `label` on each child names the tab. |
+
+Example:
+
+```json
+{
+  "type": "grid",
+  "columns": { "xs": 1, "md": 2 },
+  "children": [
+    { "type": "text", "text": "Left", "span": { "md": 1 } },
+    { "type": "button", "id": "go", "label": "Go", "span": { "md": 1 } }
+  ]
+}
+```
+
+When a container is not supported by an older client, its children SHOULD also be mirrored in a flat `widgets` list for Level A compatibility.
+
+---
+
+## 4. Widgets
+
+Every widget is an object with a `type`. Common fields `id`, `span`, `order`, `show`, `hide`, `grow`, `class` and `on` are accepted on all widgets.
+
+### `text`
+
+```json
+{ "type": "text", "id": "status", "text": "Ready", "style": "normal" }
+```
+
+`style` ∈ `normal`, `title`, `subtitle`, `muted`, `error`, `success`, `warning`, `code`. Text MAY contain `{{state.key}}` and `{{values.key}}` placeholders; the engine substitutes them at render time.
+
+### `divider`
+
+```json
+{ "type": "divider" }
+```
+
+### `table`
+
+```json
+{ "type": "table", "columns": ["Disk", "Size"], "rows": [["sda", "1T"], ["sdb", 500]], "dense": false }
+```
+
+Cells are converted to text (`null` → empty). On narrow viewports the table scrolls horizontally rather than reflowing columns.
+
+### `kv`
+
+```json
+{ "type": "kv", "items": { "Kernel": "6.18", "Load": "0.4" } }
+{ "type": "kv", "items": [["Kernel", "6.18"], { "k": "Load", "v": "0.4" }] }
+```
+
+### `button`
+
+```json
+{ "type": "button", "id": "reboot", "label": "Reboot", "style": "danger", "confirm": "Really?" }
+{ "type": "button", "label": "Disks", "send": "lsblk", "newline": true }
+```
+
+| Field | Default | Role |
+|---|---|---|
+| `label` | `id` | Button text. |
+| `id` | `label` | Identifier returned with `click`. |
+| `style` | `primary` | `primary`, `secondary`, `outline`, `danger`. |
+| `send` | — | If present, send this exact text to the session and emit **no** `click`. |
+| `newline` | `true` | With `send`: append a final newline. |
+| `confirm` | — | `true` or a message; ask before acting. |
+| `icon` | — | Icon before the label and in the confirmation dialog. |
+
+Consecutive buttons are grouped on the same line and wrap as needed.
+
+### `input`
+
+```json
+{ "type": "input", "id": "name", "label": "Name", "default": "x", "placeholder": "…", "kind": "text" }
+```
+
+`kind` ∈ `text`, `password`, `number`, `email`, `search`. `secret: true` is accepted as a synonym of `password`; `numeric: true` as a synonym of `number`. The value is included in `values` on every event.
+
+### `select`
+
+```json
+{ "type": "select", "id": "mode", "label": "Mode", "options": ["fast", { "label": "Full", "value": "full" }], "default": "fast" }
+```
+
+An option is a string or `{label, value}`. Without `default`, the first option is selected.
+
+### `checkbox`
+
+```json
+{ "type": "checkbox", "id": "dry", "label": "Dry run", "default": true }
+```
+
+### `progress`
+
+```json
+{ "type": "progress", "label": "Copy", "value": 0.4, "text": "40%" }
+{ "type": "progress", "label": "Waiting" }
+```
+
+`value` is 0–1, or `percent` is 0–100. Without a value the bar is indeterminate. Animate by re-emitting the screen with an `update` patch.
+
+### `image`
+
+```json
+{ "type": "image", "src": "data:image/png;base64,…", "alt": "Status", "width": 48 }
+```
+
+Only data URIs are loaded by default. External URLs require the `net.media` permission.
+
+---
+
+## 5. Events and scripting
+
+### 5.1 Event catalogue
+
+| Event | Trigger | `event.value` |
+|---|---|---|
+| `mount` | Screen or widget created | `null` |
+| `unmount` | Screen or widget removed | `null` |
+| `click` | Button without `send` | button id |
+| `change` | Committed value of `input`, `select`, `checkbox` | new value |
+| `input` | Each keystroke in an `input` | current string |
+| `focus` / `blur` | Field gains / loses focus | `null` |
+| `submit` | Enter pressed in a form-like container | current values |
+| `resize` | Viewport crosses a breakpoint | breakpoint name |
+| `error` | Parse, layout or handler failure | diagnostic object |
+| `<custom>` | Emitted by `ctx.emit` | handler-defined |
+
+### 5.2 Declaring handlers
+
+An `on` object maps an event name to one handler or an array of handlers. A handler is:
+
+| Field | Meaning |
+|---|---|
+| `match` | Widget id selector (`"#id"`) or `"*"` for any target. Default `"*"`. |
+| `lang` | Language id: `js`, `groovy`, `beanshell`, `python`, `bash`. Default `js`. |
+| `code` | Inline source text. |
+| `call` | Name of a function declared in `scripts[lang]`. Mutually exclusive with `code`. |
+| `timeout` | Millisecond budget; defaults per language (§5.5). |
+| `permissions` | Extra capabilities requested by this handler. |
+
+`on` may appear on a widget (handles that widget's events) or on the document (receives bubbled events). Handlers run in declaration order; widget handlers run before document handlers.
+
+```json
+{
+  "on": {
+    "click": [
+      { "match": "#inc", "lang": "js", "code": "ctx.state.n = (ctx.state.n || 0) + 1; ctx.update('counter', { text: 'n = ' + ctx.state.n });" },
+      { "match": "#log", "lang": "python", "call": "log_click" }
+    ],
+    "mount": { "lang": "js", "code": "ctx.log('info', 'screen ready')" }
+  },
+  "scripts": {
+    "python": "def log_click(ctx):\n    ctx.emit('audit', {'widget': ctx.event.widget})\n"
+  }
+}
+```
+
+### 5.3 Context API
+
+These names are available in every language host (with idiomatic casing: `ctx.state` in JS/Groovy, `ctx['state']` in Python, `CTX_STATE` in Bash).
+
+| Name | Description |
+|---|---|
+| `event.type` | Event name. |
+| `event.screen` / `event.widget` | Screen / widget ids. |
+| `event.value` | Event payload. |
+| `event.values` | Map of all identified field values on the screen. |
+| `event.breakpoint` | Current breakpoint (`xs`…`xl`). |
+| `event.time` | ISO-8601 timestamp. |
+| `ctx.state` | Mutable session state object. |
+| `ctx.values` | Shortcut for `event.values`. |
+| `ctx.language` | Current handler language id. |
+| `ctx.setWidget(id, patch)` | Patch one widget by id. |
+| `ctx.update(screenId, patch)` | Patch a screen (same fields as a document block). |
+| `ctx.render(screenId)` | Re-render a screen from its stored document. |
+| `ctx.emit(name, data)` | Send a custom event message to the server. |
+| `ctx.send(text, newline)` | Write text to the session stdin. Requires `transport.send`. |
+| `ctx.log(level, message)` | Write a debug diagnostic. |
+| `ctx.preventDefault()` | Cancel the widget's default action (including `send`). |
+| `ctx.stopPropagation()` | Prevent bubbling to document handlers. |
+
+Handler return values:
+
+- `false` — equivalent to `preventDefault()`.
+- JSON object — merged as a patch into the current screen.
+- string — sent as one strict JSON line after wrapping in `{"event":"script","data":…}`.
+- anything else — ignored.
+
+### 5.4 Language registry
+
+| Id | Status | Recommended host |
+|---|---|---|
+| `js` | **reference** | ECMAScript 2020 subset (QuickJS / GraalJS / Rhino) |
+| `groovy` | optional | Groovy 4 with a restricted `Binding` |
+| `beanshell` | optional | BeanShell 2.x |
+| `python` | optional | Python 3.11+ restricted builtins |
+| `bash` | optional, opt-in | Bash 5 with a scrubbed environment |
+
+Rules:
+
+- An engine MUST advertise supported ids in its `hello` reply (`languages` array).
+- A handler in an unsupported language MUST be ignored and reported as a diagnostic; it MUST NOT break rendering.
+- Engines SHOULD freeze the host API: no ambient filesystem, network, process or reflection access unless explicitly granted.
+- A document MAY declare default permissions: `"permissions": ["transport.send"]`.
+
+### 5.5 Sandbox and lifecycle
+
+- Default execution time budget: 100 ms (`js`, `groovy`, `beanshell`, `python`), 500 ms (`bash`). An engine MAY cap this at 1000 ms.
+- On timeout, the engine cancels the handler, emits an `error` event and continues rendering.
+- Scripts run after layout and before the next frame. Handlers MUST be idempotent-friendly: do not assume a single execution for `input` events.
+- `bash` handlers MUST NOT receive the document source through a shell command line; use environment-free argument vectors where available.
+
+---
+
+## 6. Engine contract
+
+A conforming engine processes each block in this order:
+
+1. **Frame** — extract the OSC payload or load the file; enforce the 1 MiB limit.
+2. **Parse** — strict JSON, or JSON5 when enabled.
+3. **Validate** — check object shape; ignore unknown fields; keep diagnostics.
+4. **Normalize** — resolve breakpoints, defaults, aliases (`secret` → `kind: password`).
+5. **Merge** — apply `mode`, `reset` and state merging.
+6. **Layout** — compute tracks, spans, order and visibility for the current viewport.
+7. **Bind** — connect widgets to state and values.
+8. **Render** — emit the platform-native view tree.
+9. **Dispatch** — run handlers for `mount` and later events.
+10. **Report** — send result messages to the server as strict JSON lines.
+
+Conformance levels are defined in [`README.md`](README.md). Levels are cumulative: an engine claiming level C MUST also satisfy A and B.
+
+---
+
+## 7. Messages from the engine to the server
+
+Each message is **one strict JSON object terminated by `\n`**, written to the session's standard input. The server reads it like a line typed at the keyboard.
+
+### `hello`
+
+```json
+{"event":"hello","app":"TuxedoSSH","protocol":1,"spec":"tuxedo-ui/1","engine":"tuxedo-ui-kotlin/1.0","languages":["js","python"],"viewport":{"width":360,"height":740,"breakpoint":"xs"}}
+```
+
+Used to detect the engine and negotiate script languages. Emit `{"v":1,"ping":true}` and wait a few seconds for `hello`; without a reply, fall back to a text interface.
+
+### `click`, `change`, `custom`
+
+```json
+{"event":"click","screen":"form","button":"submit","values":{"name":"backup","mode":"fast","dry":true},"viewport":{"breakpoint":"md"},"t":"2026-11-30T12:00:00Z"}
+```
+
+```json
+{"event":"custom","screen":"form","widget":"*","name":"audit","data":{"widget":"save"},"values":{}}
+```
+
+`button` is retained for compatibility with TuxedoSSH v1; other target events use `widget`. An engine MAY include both fields when the target has an id. `values` contains the current value of every `input` (string), `select` (option value) and `checkbox` (boolean) with an `id` on the event's screen.
+
+### `exit`
+
+`{"v":1,"exit":"session"}` closes the session; `"app"` also closes the host. Send it last: closing is immediate and following blocks are lost. An invalid JSON block never produces an exit command.
+
+---
+
+## 8. Compatibility with TuxedoSSH v1
+
+TuxedoUI protocol v1 deliberately preserves the wire format of TuxedoSSH for Android v1:
+
+- same OSC code `7770` and both terminators;
+- same screen fields (`v`, `id`, `title`, `icon`, `mode`, `reset`, `widgets`, `ping`, `exit`);
+- same core widgets (`text`, `divider`, `table`, `kv`, `button`, `input`, `select`, `checkbox`, `progress`);
+- same `hello` and `click` semantics, including `values`;
+- same icon forms and limits.
+
+Everything else (`spec`, `layout`, `theme`, `state`, `on`, `scripts`, `meta`, containers, `update` mode, new events) is additive. Old clients ignore unknown fields; new engines accept flat widget lists. Servers that need to run on both SHOULD keep critical widgets at the top level and avoid relying on containers or handlers for essential behaviour.
+
+---
+
+## 9. Server-side best practices
+
+1. Disable echo (`stty -echo`) during a dialog so JSON replies do not pollute the Raw tab; restore it on exit.
+2. Detect the engine with `ping`/`hello` instead of assuming it is present.
+3. Ignore non-JSON lines when reading input: the user may also type in the Raw tab.
+4. Use stable `id`s and update one card per subject instead of creating new ones.
+5. Never put secrets in a block: blocks are visible in the Raw tab.
+6. Keep handlers short, deterministic and side-effect-free by default. Prefer `js` so that most engines can run them.
+7. Treat scripts as untrusted code: request only the permissions you actually need.
+8. Keep icons a few kilobytes; the whole block must stay below 1 MiB.
+
+---
+
+## 10. Examples and validation
+
+- [`examples/dashboard.json`](examples/dashboard.json) — responsive grid + JS/Python handlers (strict JSON).
+- [`examples/dashboard.json5`](examples/dashboard.json5) — same document with comments and JSON5 syntax.
+- [`examples/form.json`](examples/form.json) — form values, `change` handlers and server-side click.
+- [`schema/tuxedo-ui-v1.schema.json`](schema/tuxedo-ui-v1.schema.json) — validation schema.
+
+`tools/coverage.py` in the source TuxedoSSH repository checks that a demo emits every v1 case; engines SHOULD provide an equivalent conformance harness for the levels they claim.
+
+## 11. Licence
+
+TuxedoUI protocol v1 is released under the MIT licence. The logo is Copyright © Denis LALANNE.

@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "spec": "tuxedo-ui/1",
+  "id": "dashboard",
+  "title": "Tuxedo dashboard",
+  "mode": "replace",
+  "layout": {
+    "type": "grid",
+    "columns": { "xs": 1, "md": 2 },
+    "gap": "md",
+    "density": "normal"
+  },
+  "state": { "count": 0 },
+  "widgets": [
+    {
+      "type": "text",
+      "id": "counter",
+      "text": "Clics: {{state.count}}",
+      "style": "subtitle",
+      "span": { "md": 2 }
+    },
+    {
+      "type": "text",
+      "text": "The grid becomes two columns from the md breakpoint.",
+      "style": "muted",
+      "span": { "md": 2 }
+    },
+    { "type": "button", "id": "inc", "label": "Increment", "style": "primary" },
+    { "type": "button", "id": "reset", "label": "Reset", "style": "outline" },
+    { "type": "button", "id": "audit", "label": "Audit", "style": "secondary" },
+    { "type": "button", "id": "disks", "label": "Disks", "send": "lsblk", "newline": true }
+  ],
+  "on": {
+    "click": [
+      {
+        "match": "#inc",
+        "lang": "js",
+        "code": "ctx.state.count = (ctx.state.count || 0) + 1; ctx.setWidget('counter', { text: 'Clics: ' + ctx.state.count });"
+      },
+      {
+        "match": "#reset",
+        "lang": "python",
+        "code": "ctx.state['count'] = 0\nctx.setWidget('counter', {'text': 'Clics: 0'})"
+      },
+      {
+        "match": "#audit",
+        "lang": "js",
+        "code": "ctx.emit('audit', { count: ctx.state.count || 0 });"
+      }
+    ],
+    "mount": {
+      "lang": "js",
+      "code": "ctx.log('info', 'dashboard mounted at ' + ctx.event.breakpoint);"
+    }
+  },
+  "scripts": {
+    "js": "function counterLabel() { return 'Clics: ' + (ctx.state.count || 0); }",
+    "python": "def log_click(ctx):\n    ctx.emit('audit', {'widget': ctx.event.widget})\n"
+  }
+}

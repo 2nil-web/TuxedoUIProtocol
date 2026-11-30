@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "spec": "tuxedo-ui/1",
+  "id": "form",
+  "title": "Backup",
+  "layout": { "type": "stack", "gap": "sm" },
+  "widgets": [
+    {
+      "type": "input",
+      "id": "name",
+      "label": "Name",
+      "default": "backup",
+      "placeholder": "Archive name"
+    },
+    {
+      "type": "select",
+      "id": "mode",
+      "label": "Mode",
+      "options": ["fast", { "label": "Full", "value": "full" }],
+      "default": "fast"
+    },
+    { "type": "checkbox", "id": "dry", "label": "Dry run", "default": true },
+    { "type": "text", "id": "preview", "text": "Preview: fast / backup", "style": "muted" },
+    { "type": "button", "id": "submit", "label": "Run", "style": "primary" }
+  ],
+  "on": {
+    "change": [
+      {
+        "lang": "js",
+        "code": "ctx.setWidget('preview', { text: 'Preview: ' + ctx.values.mode + ' / ' + ctx.values.name });"
+      }
+    ]
+  }
+}

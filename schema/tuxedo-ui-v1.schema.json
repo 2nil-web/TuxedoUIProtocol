@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/tuxedoui/tuxedo-ui-v1.schema.json",
+  "title": "TuxedoUI protocol v1",
+  "description": "Schema for TuxedoUI protocol documents. Additional properties are allowed for forward compatibility.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "v": { "type": "integer", "const": 1 },
+    "spec": { "type": "string", "const": "tuxedo-ui/1" },
+    "id": { "type": "string", "default": "main" },
+    "title": { "type": ["string", "null"] },
+    "icon": { "type": ["string", "null"] },
+    "mode": { "enum": ["replace", "append", "clear", "update"], "default": "replace" },
+    "reset": { "type": "boolean", "default": false },
+    "layout": { "$ref": "#/$defs/layout" },
+    "theme": { "$ref": "#/$defs/theme" },
+    "state": { "type": "object" },
+    "widgets": { "$ref": "#/$defs/widgetList" },
+    "on": { "$ref": "#/$defs/handlerMap" },
+    "scripts": { "type": "object", "additionalProperties": { "type": "string" } },
+    "permissions": { "$ref": "#/$defs/permissionList" },
+    "ping": { "type": "boolean", "default": false },
+    "exit": { "enum": ["session", "app", true] },
+    "meta": {}
+  },
+  "$defs": {
+    "breakpoint": { "enum": ["xs", "sm", "md", "lg", "xl"] },
+    "breakpointMap": {
+      "oneOf": [
+        { "type": "number" },
+        { "type": "string" },
+        { "type": "object", "additionalProperties": { "type": ["number", "string"] } }
+      ]
+    },
+    "permissionList": {
+      "type": "array",
+      "items": { "enum": ["transport.send", "state.persist", "app.exit", "fs.read", "net.media", "net.fetch"] }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "type": { "enum": ["flow", "stack", "row", "grid", "tabs"], "default": "flow" },
+        "columns": { "$ref": "#/$defs/breakpointMap" },
+        "gap": { "$ref": "#/$defs/breakpointMap" },
+        "align": { "enum": ["start", "center", "end", "stretch"] },
+        "density": { "enum": ["compact", "normal", "comfortable"] },
+        "scroll": { "enum": ["none", "vertical", "horizontal", "auto"] }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "accent": { "type": "string" },
+        "radius": { "$ref": "#/$defs/breakpointMap" },
+        "spacing": { "$ref": "#/$defs/breakpointMap" },
+        "density": { "enum": ["compact", "normal", "comfortable"] }
+      }
+    },
+    "handler": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "match": { "type": "string", "default": "*" },
+        "lang": { "enum": ["js", "groovy", "beanshell", "python", "bash"], "default": "js" },
+        "code": { "type": "string" },
+        "call": { "type": "string" },
+        "timeout": { "type": "integer", "minimum": 1 },
+        "permissions": { "$ref": "#/$defs/permissionList" }
+      },
+      "not": { "required": ["code", "call"] }
+    },
+    "handlerMap": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/handler" },
+          { "type": "array", "items": { "$ref": "#/$defs/handler" } }
+        ]
+      }
+    },
+    "widgetList": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/widget" }
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Known types are listed in examples; unknown types are rendered as a diagnostic card for forward compatibility.",
+          "examples": [
+            "text", "divider", "table", "kv", "button", "input", "select",
+            "checkbox", "progress", "image", "row", "column", "grid", "tabs"
+          ]
+        },
+        "id": { "type": "string" },
+        "span": { "$ref": "#/$defs/breakpointMap" },
+        "order": { "$ref": "#/$defs/breakpointMap" },
+        "show": { "$ref": "#/$defs/breakpoint" },
+        "hide": { "$ref": "#/$defs/breakpoint" },
+        "grow": { "type": "boolean" },
+        "class": { "type": "string" },
+        "on": { "$ref": "#/$defs/handlerMap" },
+
+        "text": { "type": "string" },
+        "style": { "type": "string" },
+        "label": { "type": "string" },
+        "icon": { "type": ["string", "null"] },
+        "columns": { "type": "array", "items": {} },
+        "rows": { "type": "array", "items": { "type": "array", "items": {} } },
+        "dense": { "type": "boolean" },
+        "items": { "oneOf": [{ "type": "object" }, { "type": "array" }] },
+        "send": { "type": "string" },
+        "newline": { "type": "boolean", "default": true },
+        "confirm": { "oneOf": [{ "type": "boolean" }, { "type": "string" }] },
+        "default": {},
+        "placeholder": { "type": "string" },
+        "kind": { "enum": ["text", "password", "number", "email", "search"] },
+        "secret": { "type": "boolean" },
+        "numeric": { "type": "boolean" },
+        "options": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["label", "value"],
+                "properties": { "label": { "type": "string" }, "value": { "type": "string" } }
+              }
+            ]
+          }
+        },
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "src": { "type": "string" },
+        "alt": { "type": "string" },
+        "width": { "type": "number" },
+        "children": { "$ref": "#/$defs/widgetList" }
+      }
+    }
+  }
+}

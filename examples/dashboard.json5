@@ -1,0 +1,55 @@
+// TuxedoUI protocol — JSON5 example.
+// JSON5 must be enabled on the connection or globally before sending this block.
+// Remove comments and use double-quoted keys for strict JSON mode.
+{
+  // Specification identifier (optional in v1).
+  spec: 'tuxedo-ui/1',
+  v: 0x1,                       // hexadecimal numbers are valid JSON5
+  id: 'dashboard',
+  title: 'Tuxedo dashboard',
+  mode: 'replace',
+
+  // One column on phones, two from the tablet breakpoint.
+  layout: {
+    type: 'grid',
+    columns: { xs: 1, md: 2, lg: 3, },
+    gap: 'md',
+  },
+
+  state: { count: .0, },        // leading-dot number
+
+  widgets: [
+    {
+      type: 'text',
+      id: 'counter',
+      text: 'Clics: {{state.count}}',
+      style: 'subtitle',
+      span: { md: 2, },
+    },
+    { type: 'divider', },
+    { type: 'button', id: 'inc',   label: 'Increment', style: 'primary', },
+    { type: 'button', id: 'reset', label: 'Reset',     style: 'outline', },
+    { type: 'button', id: 'audit', label: 'Audit',     style: 'secondary', },
+  ],
+
+  on: {
+    click: [
+      {
+        match: '#inc',
+        lang: 'js',
+        /* Multi-line comments are allowed too. */
+        code: "ctx.state.count++; ctx.setWidget('counter', { text: 'Clics: ' + ctx.state.count });",
+      },
+      {
+        match: '#reset',
+        lang: 'python',
+        code: "ctx.state['count'] = 0\nctx.setWidget('counter', {'text': 'Clics: 0'})",
+      },
+      { match: '#audit', lang: 'js', call: 'audit' },
+    ],
+  },
+
+  scripts: {
+    js: "function audit(ctx) { ctx.emit('audit', { count: ctx.state.count }); }",
+  },
+}
