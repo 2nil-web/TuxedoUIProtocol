@@ -160,6 +160,7 @@ Toute valeur numérique ou indexée par point de rupture dans `layout` PEUT êtr
 | `order` | Indice de réordonnancement, ou table par point de rupture. Les valeurs faibles viennent d’abord. |
 | `show` | Point de rupture minimal à partir duquel l’élément est visible (`"md"` = md et au-dessus). |
 | `hide` | Point de rupture maximal jusqu’auquel l’élément est visible. |
+| `visible` | Booléen. Si `false`, l'élément est masqué quelle que soit la taille d'écran. Défaut `true`. |
 | `grow` | `true` permet à l’élément d’absorber l’espace restant dans une ligne. |
 | `class` | Jetons de style séparés par des espaces ; les jetons inconnus sont ignorés. |
 
@@ -193,7 +194,7 @@ Lorsqu’un conteneur n’est pas pris en charge par un ancien client, ses enfan
 
 ## 4. Éléments
 
-Chaque élément est un objet avec un champ `type`. Les champs communs `id`, `span`, `order`, `show`, `hide`, `grow`, `class` et `on` sont acceptés sur tous les éléments.
+Chaque élément est un objet avec un champ `type`. Les champs communs `id`, `span`, `order`, `show`, `hide`, `visible`, `grow`, `class` et `on` sont acceptés sur tous les éléments.
 
 ### `text`
 

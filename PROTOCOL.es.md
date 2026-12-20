@@ -160,6 +160,7 @@ Cualquier valor numérico o indexado por punto de ruptura en `layout` PUEDE prop
 | `order` | Índice de reordenación, o mapa por punto de ruptura. Los valores menores van primero. |
 | `show` | Punto de ruptura mínimo a partir del cual el widget es visible (`"md"` = md y superior). |
 | `hide` | Punto de ruptura máximo hasta el cual el widget es visible. |
+| `visible` | Booleano. Si es `false`, el widget se oculta independientemente del tamaño de pantalla. Por defecto `true`. |
 | `grow` | `true` permite que el widget absorbe el espacio restante en una fila. |
 | `class` | Tokens de estilo separados por espacios; los tokens desconocidos se ignoran. |
 
@@ -193,7 +194,7 @@ Cuando un cliente antiguo no admite un contenedor, sus hijos DEBERÍAN replicars
 
 ## 4. Widgets
 
-Cada widget es un objeto con un campo `type`. Los campos comunes `id`, `span`, `order`, `show`, `hide`, `grow`, `class` y `on` se aceptan en todos los widgets.
+Cada widget es un objeto con un campo `type`. Los campos comunes `id`, `span`, `order`, `show`, `hide`, `visible`, `grow`, `class` y `on` se aceptan en todos los widgets.
 
 ### `text`
 

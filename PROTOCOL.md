@@ -160,6 +160,7 @@ Any numeric or per-breakpoint value in `layout` MAY be given as a map, for examp
 | `order` | Reordering index, or a breakpoint map. Lower values come first. |
 | `show` | Minimum breakpoint at which the widget is visible (`"md"` means md and above). |
 | `hide` | Maximum breakpoint at which the widget is visible. |
+| `visible` | Boolean. If `false`, the widget is hidden regardless of screen size. Default `true`. |
 | `grow` | `true` lets the widget absorb remaining space in a row. |
 | `class` | Space-separated styling tokens; unknown tokens are ignored. |
 
@@ -193,7 +194,7 @@ When a container is not supported by an older client, its children SHOULD also b
 
 ## 4. Widgets
 
-Every widget is an object with a `type`. Common fields `id`, `span`, `order`, `show`, `hide`, `grow`, `class` and `on` are accepted on all widgets.
+Every widget is an object with a `type`. Common fields `id`, `span`, `order`, `show`, `hide`, `visible`, `grow`, `class` and `on` are accepted on all widgets.
 
 ### `text`
 

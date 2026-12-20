@@ -1,4 +1,4 @@
-{
+﻿{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/tuxedoui/tuxedo-ui-v1.schema.json",
   "title": "TuxedoUI protocol v1",
@@ -103,6 +103,7 @@
         "order": { "$ref": "#/$defs/breakpointMap" },
         "show": { "$ref": "#/$defs/breakpoint" },
         "hide": { "$ref": "#/$defs/breakpoint" },
+        "visible": { "type": "boolean", "default": true },
         "grow": { "type": "boolean" },
         "class": { "type": "string" },
         "on": { "$ref": "#/$defs/handlerMap" },
